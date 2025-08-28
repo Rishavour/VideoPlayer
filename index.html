@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video Player</title>
+  <style>
+    /* Tailwind CSS compiled output (simplified for this context) */
+    :root {
+      --tw-bg-opacity: 1;
+      --tw-text-opacity: 1;
+      --tw-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1rem;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      position: relative;
+      overflow-y: auto;
+    }
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+    }
+    video {
+      max-width: 90%;
+      width: 100%;
+      border-radius: 12px;
+      box-shadow: var(--tw-shadow);
+      margin-bottom: 1rem;
+    }
+    #container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    #controls {
+      display: flex;
+      gap: 1rem;
+      padding: 1.5rem;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 16px;
+      backdrop-filter: blur(10px);
+      box-shadow: var(--tw-shadow);
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 1rem;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    label {
+      font-size: 0.875rem;
+      color: #e0e0e0;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    input[type="range"] {
+      appearance: none;
+      width: 120px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      outline: none;
+      transition: background 0.3s;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      background: #4f46e5;
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: var(--tw-shadow);
+      transition: transform 0.3s, box-shadow 0.3s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+    input[type="file"] {
+      color: #e0e0e0;
+      font-size: 0.75rem;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 0.5rem;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      transition: all 0.3s;
+    }
+    input[type="file"]:hover {
+      background: rgba(255, 255, 255, 0.2);
+      transform: translateY(-2px);
+    }
+    .display {
+      font-size: 0.75rem;
+      color: #a0a0a0;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+    }
+    #status {
+      color: #e0e0e0;
+      font-size: 0.875rem;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      margin-top: 1rem;
+      box-shadow: var(--tw-shadow);
+    }
+    .icon {
+      width: 1rem;
+      height: 1rem;
+      color: #4f46e5;
+    }
+    @media (max-width: 640px) {
+      video {
+        max-width: 100%;
+      }
+      #controls {
+        flex-direction: column;
+        align-items: center;
+      }
+      input[type="range"] {
+        width: 100px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stars"></canvas>
+  <div id="container" class="relative z-10">
+    <video id="videoPlayer" controls></video>
+    <div id="controls">
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+          Choose File
+        </label>
+        <input type="file" id="videoInput" accept="video/*,.flv">
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+          Speed
+        </label>
+        <input type="range" id="playbackSpeedSlider" min="0.25" max="3" step="0.05" value="1.15">
+        <div class="display" id="speedDisplay">1.15x</div>
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 12.707l6.364 6.364m0 0l6.364-6.364m-6.364 6.364V3"></path></svg>
+          Silence
+        </label>
+        <input type="range" id="thresholdSlider" min="0.001" max="0.05" step="0.001" value="0.01">
+        <div class="display" id="thresholdDisplay">0.01</div>
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          Duration
+        </label>
+        <input type="range" id="durationSlider" min="100" max="1000" step="50" value="150">
+        <div class="display" id="durationDisplay">150ms</div>
+      </div>
+    </div>
+    <div id="status">Select a video to start (Supports MP4, WebM, FLV formats)</div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/flv.js/1.6.2/flv.min.js"></script>
+  <script>
+    // Starry Background
+    const canvas = document.getElementById('stars');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const stars = [];
+    const numStars = 100;
+
+    class Star {
+      constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.size = Math.random() * 2 + 1;
+        this.speedX = (Math.random() - 0.5) * 0.5;
+        this.speedY = (Math.random() - 0.5) * 0.5;
+        this.opacity = Math.random() * 0.5 + 0.5;
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+        ctx.fill();
+      }
+
+      update() {
+        this.x += this.speedX;
+        this.y += this.speedY;
+        if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+        if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+        this.opacity = Math.random() * 0.5 + 0.5;
+        this.draw();
+      }
+    }
+
+    for (let i = 0; i < numStars; i++) {
+      stars.push(new Star());
+    }
+
+    function animateStars() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stars.forEach(star => star.update());
+      requestAnimationFrame(animateStars);
+    }
+
+    animateStars();
+    window.addEventListener('resize', () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    });
+
+    // Original Video Player Logic
+    const video = document.getElementById('videoPlayer');
+    const videoInput = document.getElementById('videoInput');
+    const status = document.getElementById('status');
+    const playbackSpeedSlider = document.getElementById('playbackSpeedSlider');
+    const thresholdSlider = document.getElementById('thresholdSlider');
+    const durationSlider = document.getElementById('durationSlider');
+    const speedDisplay = document.getElementById('speedDisplay');
+    const thresholdDisplay = document.getElementById('thresholdDisplay');
+    const durationDisplay = document.getElementById('durationDisplay');
+
+    let flvPlayer = null;
+    let currentFileType = null;
+    let userPlaybackSpeed = parseFloat(playbackSpeedSlider.value);
+
+    playbackSpeedSlider.addEventListener('input', () => {
+      userPlaybackSpeed = parseFloat(playbackSpeedSlider.value);
+      speedDisplay.textContent = userPlaybackSpeed + 'x';
+      if (!isSpeedingUp) video.playbackRate = userPlaybackSpeed;
+    });
+
+    thresholdSlider.addEventListener('input', () => {
+      thresholdDisplay.textContent = thresholdSlider.value;
+    });
+
+    durationSlider.addEventListener('input', () => {
+      durationDisplay.textContent = durationSlider.value + 'ms';
+    });
+
+    function cleanupPlayer() {
+      if (flvPlayer) {
+        flvPlayer.pause();
+        flvPlayer.unload();
+        flvPlayer.detachMediaElement();
+        flvPlayer.destroy();
+        flvPlayer = null;
+      }
+      if (video.src && video.src.startsWith('blob:')) {
+        URL.revokeObjectURL(video.src);
+      }
+      video.src = '';
+    }
+
+    videoInput.addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      cleanupPlayer();
+
+      const fileName = file.name.toLowerCase();
+      const fileExtension = fileName.split('.').pop();
+      currentFileType = fileExtension;
+
+      if (fileExtension === 'flv') {
+        if (flvjs.isSupported()) {
+          const fileURL = URL.createObjectURL(file);
+          flvPlayer = flvjs.createPlayer({ type: 'flv', url: fileURL });
+          flvPlayer.attachMediaElement(video);
+          flvPlayer.load();
+          flvPlayer.play();
+          video.playbackRate = userPlaybackSpeed;
+          status.textContent = 'FLV video loaded & playing';
+        } else {
+          status.textContent = 'FLV format not supported.';
+          return;
+        }
+      } else {
+        const url = URL.createObjectURL(file);
+        video.src = url;
+        video.play().then(() => {
+          video.playbackRate = userPlaybackSpeed;
+        }).catch(err => {
+          console.warn("Autoplay prevented:", err);
+        });
+        status.textContent = `${fileExtension.toUpperCase()} video loaded & playing.`;
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!video.src) return;
+
+      switch (e.code) {
+        case 'KeyK':
+          e.preventDefault();
+          if (video.paused) {
+            video.play();
+            video.playbackRate = userPlaybackSpeed;
+          } else {
+            video.pause();
+          }
+          break;
+
+        case 'KeyJ':
+          e.preventDefault();
+          video.currentTime = Math.max(0, video.currentTime - 5);
+          break;
+
+        case 'KeyL':
+          e.preventDefault();
+          video.currentTime = Math.min(video.duration, video.currentTime + 5);
+          break;
+      }
+    });
+
+    const audioContext = new AudioContext();
+    const source = audioContext.createMediaElementSource(video);
+    const analyser = audioContext.createAnalyser();
+    const gainNode = audioContext.createGain();
+
+    analyser.fftSize = 2048;
+    const bufferLength = analyser.fftSize;
+    const dataArray = new Uint8Array(bufferLength);
+
+    source.connect(analyser);
+    analyser.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    const silenceSpeedUpRate = 5;
+    const silenceConfirmationSamples = 3;
+    const lookaheadBuffer = 0.15;
+    const rewindBuffer = 0.05;
+    const fadeTime = 0.02;
+    const fadeTimeMs = fadeTime * 1000;
+
+    let silenceStart = null;
+    let isSpeedingUp = false;
+    let originalVolume = 1;
+    let silentSampleCount = 0;
+    let nonSilentSampleCount = 0;
+    let lastSilenceCheck = 0;
+    let speedUpStartTime = null;
+    let lastNonSilentTime = null;
+    let isFading = false;
+
+    video.addEventListener('loadedmetadata', () => {
+      originalVolume = video.volume;
+    });
+
+    function calculateRMS(data) {
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const normalized = data[i] / 128 - 1;
+        sum += normalized * normalized;
+      }
+      return Math.sqrt(sum / data.length);
+    }
+
+    function fadeOut(callback) {
+      if (isFading) return;
+      isFading = true;
+      const startTime = audioContext.currentTime;
+      gainNode.gain.cancelScheduledValues(startTime);
+      gainNode.gain.setValueAtTime(gainNode.gain.value, startTime);
+      gainNode.gain.linearRampToValueAtTime(0, startTime + fadeTime);
+      setTimeout(() => { isFading = false; if (callback) callback(); }, fadeTimeMs);
+    }
+
+    function fadeIn() {
+      if (isFading) return;
+      isFading = true;
+      const startTime = audioContext.currentTime;
+      gainNode.gain.cancelScheduledValues(startTime);
+      gainNode.gain.setValueAtTime(0, startTime);
+      gainNode.gain.linearRampToValueAtTime(1, startTime + fadeTime);
+      setTimeout(() => { isFading = false; }, fadeTimeMs);
+    }
+
+    function calculateAverageFrequency() {
+      const frequencyData = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(frequencyData);
+      let sum = 0;
+      for (let i = 0; i < frequencyData.length; i++) sum += frequencyData[i];
+      return sum / frequencyData.length / 255;
+    }
+
+    function checkSilence() {
+      if (!video.paused && !video.ended) {
+        const now = performance.now();
+        const currentTime = video.currentTime;
+
+        if (now - lastSilenceCheck < 33) {
+          requestAnimationFrame(checkSilence);
+          return;
+        }
+        lastSilenceCheck = now;
+
+        analyser.getByteTimeDomainData(dataArray);
+        const rms = calculateRMS(dataArray);
+        const avgFreq = calculateAverageFrequency();
+
+        const currentThreshold = parseFloat(thresholdSlider.value);
+        const currentDuration = parseInt(durationSlider.value);
+        const isSilent = (rms < currentThreshold) && (avgFreq < 0.02);
+
+        if (isSilent) {
+          silentSampleCount++;
+          nonSilentSampleCount = 0;
+          if (!silenceStart) silenceStart = now;
+
+          const effectiveDuration = Math.max(50, currentDuration - fadeTimeMs);
+          if ((now - silenceStart > effectiveDuration) && 
+              (silentSampleCount >= silenceConfirmationSamples) && 
+              !isSpeedingUp && !isFading) {
+
+            speedUpStartTime = currentTime;
+            fadeOut(() => { video.playbackRate = silenceSpeedUpRate; });
+            isSpeedingUp = true;
+            status.textContent = `Skipping silence at ${silenceSpeedUpRate}x`;
+          }
+        } else {
+          nonSilentSampleCount++;
+          silentSampleCount = 0;
+
+          if (nonSilentSampleCount >= 1 && !isFading) {
+            silenceStart = null;
+
+            if (isSpeedingUp) {
+              const timeSpentSpeeding = currentTime - speedUpStartTime;
+              const rewindAmount = Math.min(timeSpentSpeeding + 0.053, 0.2);
+              const targetTime = Math.max(0, currentTime - rewindAmount);
+
+              video.playbackRate = userPlaybackSpeed;
+              video.currentTime = targetTime;
+              setTimeout(() => { fadeIn(); }, 10);
+
+              isSpeedingUp = false;
+              speedUpStartTime = null;
+              status.textContent = `Resumed at ${userPlaybackSpeed}x`;
+            }
+          }
+        }
+
+        if (!isSpeedingUp) {
+          const percentage = Math.round(rms * 1000) / 10;
+          const silenceTime = silenceStart ? Math.round(now - silenceStart) : 0;
+
+          if (silenceTime > 0) {
+            const effectiveDuration = Math.max(50, currentDuration - fadeTimeMs);
+            status.textContent = `Silent ${silenceTime}ms/${effectiveDuration}ms - ${userPlaybackSpeed}x`;
+          } else {
+            status.textContent = `Playing ${userPlaybackSpeed}x - Audio: ${percentage}%`;
+          }
+        }
+      }
+      requestAnimationFrame(checkSilence);
+    }
+
+    video.addEventListener('play', async () => {
+      if (audioContext.state === 'suspended') await audioContext.resume();
+
+      silenceStart = null;
+      isSpeedingUp = false;
+      silentSampleCount = 0;
+      nonSilentSampleCount = 0;
+      speedUpStartTime = null;
+      isFading = false;
+      video.playbackRate = userPlaybackSpeed;
+      gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+      gainNode.gain.value = 1;
+
+      status.textContent = 'Playing with silence skipping active';
+      checkSilence();
+    });
+
+    ['pause', 'ended', 'seeked'].forEach(event => {
+      video.addEventListener(event, () => {
+        silenceStart = null;
+        isSpeedingUp = false;
+        silentSampleCount = 0;
+        nonSilentSampleCount = 0;
+        speedUpStartTime = null;
+        isFading = false;
+        video.playbackRate = userPlaybackSpeed;
+        gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+        gainNode.gain.value = 1;
+      });
+    });
+
+    window.addEventListener('beforeunload', () => { cleanupPlayer(); });
+  </script>
+</body>
+</html>
