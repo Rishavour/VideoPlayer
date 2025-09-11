@@ -42,7 +42,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>VideoPlayer</title>
+  <title>VideoPlayer_Silence_Chapter</title>
   <style>
     :root {
       --tw-bg-opacity: 1;
@@ -162,6 +162,20 @@
       padding: 0.25rem 0.5rem;
       border-radius: 4px;
     }
+    button {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e0e0e0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: all 0.3s;
+    }
+    button:hover {
+      background: rgba(255, 255, 255, 0.2);
+      transform: translateY(-2px);
+    }
     .icon {
       width: 1rem;
       height: 1rem;
@@ -216,6 +230,29 @@
         </label>
         <input type="range" id="durationSlider" min="100" max="1000" step="50" value="150">
         <div class="display" id="durationDisplay">150ms</div>
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+          Mono Audio
+        </label>
+        <button id="monoToggle">Mono: Off</button>
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path></svg>
+          Left Channel
+        </label>
+        <input type="range" id="leftChannelSlider" min="0" max="1" step="0.01" value="1">
+        <div class="display" id="leftChannelDisplay">Left: 1.00</div>
+      </div>
+      <div class="control-group">
+        <label>
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 21a9.001 9.001 0 01-9.945-10H13V21z"></path></svg>
+          Right Channel
+        </label>
+        <input type="range" id="rightChannelSlider" min="0" max="1" step="0.01" value="1">
+        <div class="display" id="rightChannelDisplay">Right: 1.00</div>
       </div>
     </div>
     <div id="status">Select a video to start (Supports MP4, WebM, FLV formats)</div>
@@ -285,12 +322,18 @@
     const speedDisplay = document.getElementById('speedDisplay');
     const thresholdDisplay = document.getElementById('thresholdDisplay');
     const durationDisplay = document.getElementById('durationDisplay');
+    const monoToggle = document.getElementById('monoToggle');
+    const leftChannelSlider = document.getElementById('leftChannelSlider');
+    const rightChannelSlider = document.getElementById('rightChannelSlider');
+    const leftChannelDisplay = document.getElementById('leftChannelDisplay');
+    const rightChannelDisplay = document.getElementById('rightChannelDisplay');
 
     let flvPlayer = null;
     let currentFileType = null;
     let userPlaybackSpeed = parseFloat(playbackSpeedSlider.value);
     let chapters = [];
     let isNavigating = false;
+    let isMono = false;
 
     // Simulated chapter list for Video 13B Always In.mp4 (24 chapters, shifted)
     function loadChapters() {
@@ -328,7 +371,7 @@
       // Preload chapter points
       chapters.forEach(ch => {
         video.currentTime = ch.startTime;
-        video.currentTime = 0; // Reset to avoid affecting initial playback
+        video.currentTime = 0;
       });
     }
 
@@ -420,6 +463,7 @@
     window.addEventListener('keydown', (e) => {
       if (!video.src || isNavigating) return;
       const keyStartTime = performance.now();
+      window.lastKeyTime = keyStartTime;
 
       switch (e.code) {
         case 'Space':
@@ -491,17 +535,105 @@
     });
 
     const audioContext = new AudioContext();
-    const source = audioContext.createMediaElementSource(video);
-    const analyser = audioContext.createAnalyser();
-    const gainNode = audioContext.createGain();
+    let source = null;
+    let splitter = null;
+    let gainNodeLeft = null;
+    let gainNodeRight = null;
+    let merger = null;
+    let analyser = null;
+    let gainNode = null;
 
-    analyser.fftSize = 2048;
-    const bufferLength = analyser.fftSize;
-    const dataArray = new Uint8Array(bufferLength);
+    function setupAudioNodes() {
+      // Initialize nodes if not already created
+      if (!source) {
+        source = audioContext.createMediaElementSource(video);
+      }
+      if (!splitter) {
+        splitter = audioContext.createChannelSplitter(2);
+      }
+      if (!gainNodeLeft) {
+        gainNodeLeft = audioContext.createGain();
+      }
+      if (!gainNodeRight) {
+        gainNodeRight = audioContext.createGain();
+      }
+      if (!merger) {
+        merger = audioContext.createChannelMerger(2);
+      }
+      if (!analyser) {
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 2048;
+      }
+      if (!gainNode) {
+        gainNode = audioContext.createGain();
+      }
 
-    source.connect(analyser);
-    analyser.connect(gainNode);
-    gainNode.connect(audioContext.destination);
+      // Disconnect downstream nodes only
+      gainNodeLeft.disconnect();
+      gainNodeRight.disconnect();
+      merger.disconnect();
+      analyser.disconnect();
+      gainNode.disconnect();
+
+      // Update gain values
+      gainNodeLeft.gain.setValueAtTime(parseFloat(leftChannelSlider.value), audioContext.currentTime);
+      gainNodeRight.gain.setValueAtTime(parseFloat(rightChannelSlider.value), audioContext.currentTime);
+
+      // Connect nodes
+      source.connect(splitter);
+      splitter.connect(gainNodeLeft, 0);
+      splitter.connect(gainNodeRight, 1);
+
+      if (isMono) {
+        gainNodeLeft.connect(merger, 0, 0);
+        gainNodeLeft.connect(merger, 0, 1);
+        gainNodeRight.connect(merger, 0, 0);
+        gainNodeRight.connect(merger, 0, 1);
+      } else {
+        gainNodeLeft.connect(merger, 0, 0);
+        gainNodeRight.connect(merger, 0, 1);
+      }
+
+      merger.connect(analyser);
+      analyser.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      // Ensure AudioContext is running
+      if (audioContext.state === 'suspended') {
+        audioContext.resume();
+      }
+    }
+
+    video.addEventListener('loadedmetadata', () => {
+      originalVolume = video.volume;
+      setupAudioNodes();
+    });
+
+    monoToggle.addEventListener('click', async () => {
+      const wasPlaying = !video.paused;
+      isMono = !isMono;
+      monoToggle.textContent = `Mono: ${isMono ? 'On' : 'Off'}`;
+      setupAudioNodes();
+      if (wasPlaying && video.paused) {
+        await video.play();
+      }
+    });
+
+    leftChannelSlider.addEventListener('input', () => {
+      gainNodeLeft.gain.setValueAtTime(parseFloat(leftChannelSlider.value), audioContext.currentTime);
+      leftChannelDisplay.textContent = `Left: ${leftChannelSlider.value}`;
+      if (isMono) {
+        setupAudioNodes(); // Reconnect to ensure mono output reflects gain changes
+      }
+    });
+
+    rightChannelSlider.addEventListener('input', () => {
+      gainNodeRight.gain.setValueAtTime(parseFloat(rightChannelSlider.value), audioContext.currentTime);
+      rightChannelDisplay.textContent = `Right: ${rightChannelSlider.value}`;
+      if (isMono) {
+        setupAudioNodes(); // Reconnect to ensure mono output reflects gain changes
+      }
+    });
 
     const silenceSpeedUpRate = 5;
     const silenceConfirmationSamples = 3;
@@ -518,10 +650,7 @@
     let lastSilenceCheck = 0;
     let speedUpStartTime = null;
     let isFading = false;
-
-    video.addEventListener('loadedmetadata', () => {
-      originalVolume = video.volume;
-    });
+    const dataArray = new Uint8Array(analyser ? analyser.fftSize : 2048);
 
     function calculateRMS(data) {
       let sum = 0;
@@ -561,7 +690,7 @@
     }
 
     function checkSilence() {
-      if (!video.paused && !video.ended) {
+      if (!video.paused && !video.ended && analyser) {
         const now = performance.now();
         const currentTime = video.currentTime;
 
@@ -577,6 +706,8 @@
         const currentThreshold = parseFloat(thresholdSlider.value);
         const currentDuration = parseInt(durationSlider.value);
         const isSilent = rms < currentThreshold && avgFreq < 0.02;
+
+        console.log(`Silence check: RMS=${rms.toFixed(4)}, AvgFreq=${avgFreq.toFixed(4)}, isSilent=${isSilent}`);
 
         if (isSilent) {
           silentSampleCount++;
