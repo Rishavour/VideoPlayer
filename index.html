@@ -1,11 +1,49 @@
-<!DOCTYPE html>
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Video Player</title>
+  <title>VideoPlayer</title>
   <style>
-    /* Tailwind CSS compiled output (simplified for this context) */
     :root {
       --tw-bg-opacity: 1;
       --tw-text-opacity: 1;
@@ -56,6 +94,16 @@
       flex-wrap: wrap;
       justify-content: center;
       margin-top: 1rem;
+    }
+    #status {
+      color: #e0e0e0;
+      font-size: 0.875rem;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      margin-top: 1rem;
+      box-shadow: var(--tw-shadow);
     }
     .control-group {
       display: flex;
@@ -114,16 +162,6 @@
       padding: 0.25rem 0.5rem;
       border-radius: 4px;
     }
-    #status {
-      color: #e0e0e0;
-      font-size: 0.875rem;
-      text-align: center;
-      background: rgba(255, 255, 255, 0.05);
-      padding: 0.5rem 1rem;
-      border-radius: 8px;
-      margin-top: 1rem;
-      box-shadow: var(--tw-shadow);
-    }
     .icon {
       width: 1rem;
       height: 1rem;
@@ -146,7 +184,7 @@
 <body>
   <canvas id="stars"></canvas>
   <div id="container" class="relative z-10">
-    <video id="videoPlayer" controls></video>
+    <video id="videoPlayer" preload="auto"></video>
     <div id="controls">
       <div class="control-group">
         <label>
@@ -237,7 +275,7 @@
       canvas.height = window.innerHeight;
     });
 
-    // Original Video Player Logic
+    // Video Player Logic
     const video = document.getElementById('videoPlayer');
     const videoInput = document.getElementById('videoInput');
     const status = document.getElementById('status');
@@ -251,6 +289,48 @@
     let flvPlayer = null;
     let currentFileType = null;
     let userPlaybackSpeed = parseFloat(playbackSpeedSlider.value);
+    let chapters = [];
+    let isNavigating = false;
+
+    // Simulated chapter list for Video 13B Always In.mp4 (24 chapters, shifted)
+    function loadChapters() {
+      chapters = [
+        { startTime: 0, title: "00:17" }, // Chapter 1
+        { startTime: 50, title: "00:50" }, // Chapter 2
+        { startTime: 56, title: "00:56" }, // Chapter 3
+        { startTime: 134, title: "02:14" }, // Chapter 4
+        { startTime: 164, title: "02:44" }, // Chapter 5
+        { startTime: 212, title: "03:32" }, // Chapter 6
+        { startTime: 275, title: "04:35" }, // Chapter 7
+        { startTime: 284, title: "04:44" }, // Chapter 8
+        { startTime: 326, title: "05:26" }, // Chapter 9
+        { startTime: 329, title: "05:29" }, // Chapter 10
+        { startTime: 431, title: "07:11" }, // Chapter 11
+        { startTime: 608, title: "10:08" }, // Chapter 12
+        { startTime: 659, title: "10:59" }, // Chapter 13
+        { startTime: 722, title: "12:02" }, // Chapter 14
+        { startTime: 872, title: "14:32" }, // Chapter 15
+        { startTime: 932, title: "15:32" }, // Chapter 16
+        { startTime: 989, title: "16:29" }, // Chapter 17
+        { startTime: 1049, title: "17:29" }, // Chapter 18
+        { startTime: 1193, title: "19:53" }, // Chapter 19
+        { startTime: 1271, title: "21:11" }, // Chapter 20
+        { startTime: 1337, title: "22:17" }, // Chapter 21
+        { startTime: 1490, title: "24:50" }, // Chapter 22
+        { startTime: 1499, title: "24:59" }, // Chapter 23
+        { startTime: 1499, title: "24:59" }  // Chapter 24
+      ];
+      if (chapters.length > 0) {
+        status.textContent = `Loaded ${chapters.length} chapters`;
+      } else {
+        status.textContent = 'No chapters available';
+      }
+      // Preload chapter points
+      chapters.forEach(ch => {
+        video.currentTime = ch.startTime;
+        video.currentTime = 0; // Reset to avoid affecting initial playback
+      });
+    }
 
     playbackSpeedSlider.addEventListener('input', () => {
       userPlaybackSpeed = parseFloat(playbackSpeedSlider.value);
@@ -278,6 +358,8 @@
         URL.revokeObjectURL(video.src);
       }
       video.src = '';
+      video.removeAttribute('controls');
+      chapters = [];
     }
 
     videoInput.addEventListener('change', (event) => {
@@ -298,6 +380,7 @@
           flvPlayer.play();
           video.playbackRate = userPlaybackSpeed;
           status.textContent = 'FLV video loaded & playing';
+          videoInput.blur();
         } else {
           status.textContent = 'FLV format not supported.';
           return;
@@ -311,13 +394,35 @@
           console.warn("Autoplay prevented:", err);
         });
         status.textContent = `${fileExtension.toUpperCase()} video loaded & playing.`;
+        loadChapters();
+        videoInput.blur();
       }
     });
 
-    window.addEventListener('keydown', (e) => {
+    // Toggle native video controls based on cursor position (bottom 20%)
+    video.addEventListener('mousemove', (e) => {
       if (!video.src) return;
+      const rect = video.getBoundingClientRect();
+      const cursorY = e.clientY - rect.top;
+      const videoHeight = rect.height;
+      const bottomThreshold = videoHeight * 0.8;
+      if (cursorY >= bottomThreshold) {
+        video.setAttribute('controls', '');
+      } else {
+        video.removeAttribute('controls');
+      }
+    });
+
+    video.addEventListener('mouseleave', () => {
+      video.removeAttribute('controls');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!video.src || isNavigating) return;
+      const keyStartTime = performance.now();
 
       switch (e.code) {
+        case 'Space':
         case 'KeyK':
           e.preventDefault();
           if (video.paused) {
@@ -336,6 +441,51 @@
         case 'KeyL':
           e.preventDefault();
           video.currentTime = Math.min(video.duration, video.currentTime + 5);
+          break;
+
+        case 'KeyU':
+        case 'PageUp':
+          e.preventDefault();
+          if (chapters.length > 0) {
+            isNavigating = true;
+            const wasPlaying = !video.paused;
+            if (wasPlaying) video.pause();
+            const currentTime = video.currentTime;
+            const prevIndex = chapters.findLastIndex(ch => ch.startTime <= currentTime) - 1;
+            if (prevIndex >= 0) {
+              video.currentTime = chapters[prevIndex].startTime;
+              status.textContent = `Jumped to chapter: ${chapters[prevIndex].title}`;
+              console.log(`Prev chapter jump from ${currentTime}s to ${chapters[prevIndex].startTime}s, seek bar delay: ${performance.now() - keyStartTime}ms`);
+            } else {
+              video.currentTime = 0;
+              status.textContent = 'Jumped to start of video';
+              console.log(`Jumped to start from ${currentTime}s, seek bar delay: ${performance.now() - keyStartTime}ms`);
+            }
+            if (wasPlaying) setTimeout(() => video.play(), 50);
+            setTimeout(() => { isNavigating = false; }, 100);
+          } else {
+            status.textContent = 'No chapters available';
+          }
+          break;
+
+        case 'KeyO':
+        case 'PageDown':
+          e.preventDefault();
+          if (chapters.length > 0) {
+            isNavigating = true;
+            const wasPlaying = !video.paused;
+            if (wasPlaying) video.pause();
+            const currentTime = video.currentTime;
+            const nextIndex = chapters.findIndex(ch => ch.startTime > currentTime);
+            const targetIndex = nextIndex !== -1 ? nextIndex : chapters.length - 1;
+            video.currentTime = chapters[targetIndex].startTime;
+            status.textContent = `Jumped to chapter: ${chapters[targetIndex].title}`;
+            console.log(`Next chapter jump from ${currentTime}s to ${chapters[targetIndex].startTime}s, seek bar delay: ${performance.now() - keyStartTime}ms`);
+            if (wasPlaying) setTimeout(() => video.play(), 50);
+            setTimeout(() => { isNavigating = false; }, 100);
+          } else {
+            status.textContent = 'No chapters available';
+          }
           break;
       }
     });
@@ -367,7 +517,6 @@
     let nonSilentSampleCount = 0;
     let lastSilenceCheck = 0;
     let speedUpStartTime = null;
-    let lastNonSilentTime = null;
     let isFading = false;
 
     video.addEventListener('loadedmetadata', () => {
@@ -425,10 +574,9 @@
         analyser.getByteTimeDomainData(dataArray);
         const rms = calculateRMS(dataArray);
         const avgFreq = calculateAverageFrequency();
-
         const currentThreshold = parseFloat(thresholdSlider.value);
         const currentDuration = parseInt(durationSlider.value);
-        const isSilent = (rms < currentThreshold) && (avgFreq < 0.02);
+        const isSilent = rms < currentThreshold && avgFreq < 0.02;
 
         if (isSilent) {
           silentSampleCount++;
@@ -436,42 +584,38 @@
           if (!silenceStart) silenceStart = now;
 
           const effectiveDuration = Math.max(50, currentDuration - fadeTimeMs);
-          if ((now - silenceStart > effectiveDuration) && 
-              (silentSampleCount >= silenceConfirmationSamples) && 
-              !isSpeedingUp && !isFading) {
-
+          if (now - silenceStart > effectiveDuration && silentSampleCount >= silenceConfirmationSamples && !isSpeedingUp && !isFading) {
             speedUpStartTime = currentTime;
-            fadeOut(() => { video.playbackRate = silenceSpeedUpRate; });
-            isSpeedingUp = true;
-            status.textContent = `Skipping silence at ${silenceSpeedUpRate}x`;
+            fadeOut(() => {
+              video.playbackRate = silenceSpeedUpRate;
+              isSpeedingUp = true;
+              status.textContent = `Skipping silence at ${silenceSpeedUpRate}x`;
+            });
           }
         } else {
           nonSilentSampleCount++;
           silentSampleCount = 0;
 
-          if (nonSilentSampleCount >= 1 && !isFading) {
+          if (nonSilentSampleCount >= 1 && isSpeedingUp && !isFading) {
             silenceStart = null;
+            const timeSpentSpeeding = currentTime - speedUpStartTime;
+            const rewindAmount = Math.min(timeSpentSpeeding + 0.053, 0.2);
+            const targetTime = Math.max(0, currentTime - rewindAmount);
 
-            if (isSpeedingUp) {
-              const timeSpentSpeeding = currentTime - speedUpStartTime;
-              const rewindAmount = Math.min(timeSpentSpeeding + 0.053, 0.2);
-              const targetTime = Math.max(0, currentTime - rewindAmount);
-
-              video.playbackRate = userPlaybackSpeed;
-              video.currentTime = targetTime;
-              setTimeout(() => { fadeIn(); }, 10);
-
+            video.playbackRate = userPlaybackSpeed;
+            video.currentTime = targetTime;
+            setTimeout(() => {
+              fadeIn();
               isSpeedingUp = false;
               speedUpStartTime = null;
               status.textContent = `Resumed at ${userPlaybackSpeed}x`;
-            }
+            }, 10);
           }
         }
 
         if (!isSpeedingUp) {
           const percentage = Math.round(rms * 1000) / 10;
           const silenceTime = silenceStart ? Math.round(now - silenceStart) : 0;
-
           if (silenceTime > 0) {
             const effectiveDuration = Math.max(50, currentDuration - fadeTimeMs);
             status.textContent = `Silent ${silenceTime}ms/${effectiveDuration}ms - ${userPlaybackSpeed}x`;
@@ -479,29 +623,7 @@
             status.textContent = `Playing ${userPlaybackSpeed}x - Audio: ${percentage}%`;
           }
         }
-      }
-      requestAnimationFrame(checkSilence);
-    }
-
-    video.addEventListener('play', async () => {
-      if (audioContext.state === 'suspended') await audioContext.resume();
-
-      silenceStart = null;
-      isSpeedingUp = false;
-      silentSampleCount = 0;
-      nonSilentSampleCount = 0;
-      speedUpStartTime = null;
-      isFading = false;
-      video.playbackRate = userPlaybackSpeed;
-      gainNode.gain.cancelScheduledValues(audioContext.currentTime);
-      gainNode.gain.value = 1;
-
-      status.textContent = 'Playing with silence skipping active';
-      checkSilence();
-    });
-
-    ['pause', 'ended', 'seeked'].forEach(event => {
-      video.addEventListener(event, () => {
+      } else {
         silenceStart = null;
         isSpeedingUp = false;
         silentSampleCount = 0;
@@ -511,7 +633,41 @@
         video.playbackRate = userPlaybackSpeed;
         gainNode.gain.cancelScheduledValues(audioContext.currentTime);
         gainNode.gain.value = 1;
-      });
+      }
+      requestAnimationFrame(checkSilence);
+    }
+
+    video.addEventListener('play', async () => {
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      video.playbackRate = userPlaybackSpeed;
+      gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+      gainNode.gain.value = 1;
+      status.textContent = 'Playing with silence skipping active';
+      checkSilence();
+    });
+
+    video.addEventListener('pause', () => {
+      status.textContent = 'Paused';
+    });
+
+    video.addEventListener('ended', () => {
+      status.textContent = 'Video ended';
+    });
+
+    video.addEventListener('seeked', () => {
+      if (!isNavigating) {
+        silenceStart = null;
+        isSpeedingUp = false;
+        silentSampleCount = 0;
+        nonSilentSampleCount = 0;
+        speedUpStartTime = null;
+        isFading = false;
+        video.playbackRate = userPlaybackSpeed;
+        gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+        gainNode.gain.value = 1;
+        status.textContent = 'Seeked';
+      }
+      console.log(`Seeked event completed, total delay: ${performance.now() - (window.lastKeyTime || 0)}ms`);
     });
 
     window.addEventListener('beforeunload', () => { cleanupPlayer(); });
